@@ -125,7 +125,8 @@ export const usePaintStore = create<PaintState>()((set, get) => ({
       get().setMask(m)
       return
     }
-    set({ mask: m, feathered: m ? featherMask(m) : null })
+    // Durante el trazo: actualizar solo la máscara cruda, NO recalcular feathered (evita 3× blur box por frame)
+    set({ mask: m })
   },
 
   undo: () => {
