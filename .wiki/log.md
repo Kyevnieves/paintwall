@@ -52,3 +52,10 @@
 - Workflow `.github/workflows/deploy.yml` (build → upload-pages-artifact → deploy-pages), Pages activado con `build_type: workflow`.
 - Commit `9e0c063` ("ci: workflow GitHub Pages (build dist + deploy)") + push a `main`.
 - Verificación: Actions `completed/success` + `https://kyevnieves.github.io/paintwall/` HTTP 200 con título correcto.
+
+## 2026-08-11 — Corrección post-deploy: modelo IA real
+- La prueba E2E del flujo IA reveló que **`Xenova/mobile-sam` está gated en HF (HTTP 401)** → el worker no podía descargar el modelo y la degradación a varita (RF-13) actuaba siempre. La app seguía funcional, pero la IA nunca cargaba.
+- Buscado en la API de HF: ningún mirror de mobile-sam con formato transformers.js (ONNX + preprocessor_config) público. El grupo oficial publica `onnx-community/sam2-hiera-tiny` (fp32 134 MB, sin config.json → descartado por peso y formato).
+- **Reemplazo:** `Xenova/sam-vit-base` (público, formato completo: config + preprocessor + `vision_encoder_quantized.onnx` 96.4 MB + `prompt_encoder_mask_decoder_quantized.onnx` 4.7 MB). Pin `dtype: 'q8'` + `revision: e9ff25bcbb`.
+- Actualizados: `worker.ts`, `segmenter.ts` (copy ~105–120 MB), `Toolbar.tsx`, `SPEC.md` (pila/O3/RF-05/RF-11/§7.1/ADR-001/F4 + nota gated), `.wiki/tech-stack.md`, `README.md`.
+- Verificación pendiente de la descarga real (~101 MB) + segmentación.

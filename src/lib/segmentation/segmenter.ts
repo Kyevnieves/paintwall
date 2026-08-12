@@ -33,7 +33,7 @@ function ensureWorker(): Worker {
   return worker
 }
 
-/** Descarga lazy del modelo (~55–70 MB 1ª vez: ONNX q8 + runtime WASM). RF-11. */
+/** Descarga lazy del modelo (~105–120 MB 1ª vez: ONNX q8 SAM + runtime WASM). RF-11. */
 export function loadModel(onProgress?: (p: number | null) => void): Promise<void> {
   if (modelState === 'ready') return Promise.resolve()
   if (modelState === 'loading' && loadPromise) return loadPromise
@@ -93,7 +93,7 @@ function scaleMaskToWork(
   return { width: w, height: h, data: bytes }
 }
 
-/** Inferencia MobileSAM (RNF-04: <3 s desktop, <10 s móvil → timeout). */
+/** Inferencia SAM (RNF-04: <3 s desktop, <10 s móvil → timeout). */
 export async function requestAI(
   workCanvas: HTMLCanvasElement,
   point: Point,

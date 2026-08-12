@@ -14,7 +14,7 @@ Pages). Privacidad total: la foto nunca sale del dispositivo.
 |---|---|
 | **Varita mágica** | Selecciona una región por color (flood fill 8-conectado, tolerancia 0–100, muestra promedio 3×3). |
 | **Pincel / Borrador** | Trazos en vivo sobre la máscara, con feathering suave en los bordes. |
-| **IA (MobileSAM)** | Segmentación de un punto → pared completa con un clic. El modelo corre **en tu dispositivo** (Transformers.js + WebAssembly, ~40 MB, una sola descarga). Si falla o tarda >15 s, degrada automáticamente a varita mágica. |
+| **IA (SAM)** | Segmentación de un punto → pared completa con un clic. El modelo corre **en tu dispositivo** (Transformers.js + WebAssembly, ~100 MB, una sola descarga). Si la descarga falla o la inferencia excede el tiempo límite (3 s escritorio / 10 s móvil), degrada automáticamente a varita mágica con aviso. |
 | **Modos de mezcla** | hue, color, multiply, soft-light, screen, overlay — nativos del navegador (los mismos de Photoshop). |
 | **Paleta + HEX** | 12 tonos precargados o color libre por código. |
 | **Antes / Después** | Mantené pulsado el ojo para ver la foto original. |
@@ -24,7 +24,7 @@ Pages). Privacidad total: la foto nunca sale del dispositivo.
 ## Stack
 
 React 19 · Vite 8 · TypeScript 6 · Tailwind CSS v4 · shadcn/ui (radix-nova) ·
-zustand · Transformers.js (MobileSAM q8) · vitest + Playwright.
+zustand · Transformers.js (SAM ViT-Base q8) · vitest + Playwright.
 
 ## Ejecución local (pipeline ordenado)
 
@@ -87,7 +87,7 @@ DropZone ──► imagen (≤25 MB, JPG/PNG, EXIF respetado)
    │
    ▼
 CanvasStage (zoom/pan/pinch, clic = segmentar)
-   ├─ IA: worker + MobileSAM q8 (ImageBitmap transferible, progreso, timeout)
+   ├─ IA: worker + SAM ViT-Base q8 (ImageBitmap transferible, progreso, timeout)
    └─ Varita: floodFill(data, w, h, point, tolerance)
    │
    ▼

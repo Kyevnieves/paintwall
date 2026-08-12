@@ -115,7 +115,7 @@ export default function Toolbar() {
             />
           </div>
           <p className="text-xs text-neutral-500">
-            Descargando el modelo IA… (~55–70 MB la 1ª vez)
+            Descargando el modelo IA… (~105–120 MB la 1ª vez)
           </p>
         </div>
       )}

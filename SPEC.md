@@ -12,7 +12,7 @@ Aplicación web **100% client-side** que permite a un usuario subir una foto de 
 
 **Restricción de oro:** costo de infraestructura e IA = **$0**. No hay backend, no hay APIs pagadas, no hay procesamiento en servidor. Toda la visión por computadora y manipulación de imagen ocurre en el navegador del usuario.
 
-**Pila:** React 19 + Vite + TypeScript + Tailwind CSS v4 + Canvas HTML5 + Transformers.js (MobileSAM) con fallback Magic Wand.
+**Pila:** React 19 + Vite + TypeScript + Tailwind CSS v4 + Canvas HTML5 + Transformers.js (SAM ViT-Base q8) con fallback Magic Wand.
 
 ## 2. Objetivos
 
@@ -20,7 +20,7 @@ Aplicación web **100% client-side** que permite a un usuario subir una foto de 
 |---|---|
 | O1 | Subir/drag&drop de imagen JPG/PNG sin salir del navegador |
 | O2 | Seleccionar color por paleta, color-picker nativo o input HEX |
-| O3 | Segmentar la pared con IA local (MobileSAM) al hacer clic sobre ella |
+| O3 | Segmentar la pared con IA local (SAM) al hacer clic sobre ella |
 | O4 | Fallback sin IA: herramienta varita (flood fill con tolerancia) |
 | O5 | Aplicar el color sobre la máscara conservando fotorrealismo (sombras/textura) |
 | O6 | Descargar el resultado en PNG a resolución de la imagen original |
@@ -42,13 +42,13 @@ Aplicación web **100% client-side** que permite a un usuario subir una foto de 
 | RF-02 | Validación: tipo MIME, tamaño máx 25 MB, orientación EXIF corregida | MUST |
 | RF-03 | Paleta de colores predefinida (8-12 tonos pintura) + `<input type="color">` + input HEX con validación | MUST |
 | RF-04 | Todo el procesamiento de imagen ocurre en el cliente (nunca se sube la foto) | MUST |
-| RF-05 | Modo IA: clic sobre la pared → MobileSAM genera máscara (Web Worker) | MUST |
+| RF-05 | Modo IA: clic sobre la pared → SAM genera máscara (Web Worker) | MUST |
 | RF-06 | Fallback varita: clic → flood fill con slider de tolerancia (0-100) | MUST |
 | RF-07 | Edición de máscara: pincel añadir/quitar + deshacer (historial en sesión, máximo 10 pasos; cubre segmentación y pincel) | SHOULD |
 | RF-08 | Aplicación del color con modos de mezcla (multiply, hue, soft-light, color) + opacidad | MUST |
 | RF-09 | Desvanecido de bordes (feathering) de la máscara para evitar cortes duros | MUST |
 | RF-10 | Descargar PNG a resolución original (vía canvas offscreen + toBlob) | MUST |
-| RF-11 | Feedback de progreso al descargar el modelo IA + runtime WASM (primera vez, ~55–70 MB en total, cacheables) | MUST |
+| RF-11 | Feedback de progreso al descargar el modelo IA + runtime WASM (primera vez, ~105–120 MB en total, cacheables) | MUST |
 | RF-12 | UI responsive: mobile-first, canvas adaptativo, touch-friendly | MUST |
 | RF-13 | Detección de disponibilidad de WebGPU/WASM para decidir ruta IA vs varita | SHOULD |
 | RF-14 | Toggle "antes/después" (mantener pulsado o checkbox): muestra la foto original sin el repintado | SHOULD |
@@ -75,7 +75,7 @@ Aplicación web **100% client-side** que permite a un usuario subir una foto de 
 ┌─────────────────────────── Navegador (cliente) ───────────────────────────┐
 │                                                                           │
 │  UI (React) ──▶ ImagePipeline ──▶ Segmenter (Worker)                      │
-│      ▲                │                    ├─ MobileSAM (Transformers.js) │
+│      ▲                │                    ├─ SAM (Transformers.js) │
 │      │                ▼                    └─ MagicWand (flood fill)      │
 │  CanvasStage ◀── Blender (ImageData)                                      │
 │  (render + zoom/pan)         │                                            │
@@ -104,7 +104,7 @@ Flujo de datos (pipeline):
 | `CanvasStage` | Canvas visible, zoom/pan, clic → segmentar, pincel | `src/components/CanvasStage.tsx` |
 | `Toolbar` | Herramientas (IA/varita/pincel/borrador), tolerancia, undo | `src/components/Toolbar.tsx` |
 | `Segmenter` | Interfaz única segmentación (IA + fallback) | `src/lib/segmentation/` |
-| `segmentWorker` | Web Worker: MobileSAM (evita bloquear UI) | `src/lib/segmentation/worker.ts` |
+| `segmentWorker` | Web Worker: SAM (evita bloquear UI) | `src/lib/segmentation/worker.ts` |
 | `MagicWand` | Flood fill tolerante en ImageData | `src/lib/segmentation/magicWand.ts` |
 | `Blender` | Blend modes + feathering + composición | `src/lib/blending/` |
 | `Exporter` | toBlob/PNG a resolución original | `src/lib/export.ts` |
@@ -114,18 +114,18 @@ Flujo de datos (pipeline):
 
 - **React+Vite+TS+Tailwind v4** (elegido por el usuario): escalable, tipado, DX moderna.
 - **Canvas 2D + ImageData** en vez de WebGL: suficiente para el MVP, máximo soporte.
-- **Transformers.js + MobileSAM**: modelo ultraligero (~40 MB) que corre en WASM/WebGPU, sin servidor.
+- **Transformers.js + SAM ViT-Base q8**: segmentador de un punto que corre en WASM/WebGPU, sin servidor.
 - **Fallback flood fill**: garantiza funcionamiento en cualquier dispositivo, incluso sin IA.
 
 ## 7. Segmentación (visión por computadora, costo $0)
 
-### 7.1 Ruta A — MobileSAM (primaria)
+### 7.1 Ruta A — SAM (primaria)
 
-- **Modelo:** `Xenova/mobile-sam` (ONNX quantizado) desde Hugging Face Hub, cacheado con Cache API tras la primera descarga. **Pin obligatorio:** `dtype: 'q8'` en la pipeline (sin él Transformers.js puede bajar el ONNX fp32 de ~150 MB) y un `revision` concreto del repo HF para reproducibilidad.
+- **Modelo:** `Xenova/sam-vit-base` (ONNX q8, `revision` `e9ff25bcbb`) desde Hugging Face Hub, cacheado con Cache API tras la primera descarga. **Pin obligatorio:** `dtype: 'q8'` en la pipeline (sin él Transformers.js baja el ONNX fp32 de ~375 MB) y un `revision` concreto del repo HF para reproducibilidad. ⚠️ El modelo original del SPEC, `Xenova/mobile-sam`, está **gated en HF (HTTP 401)** desde 2026-08; `sam-vit-base` público es el reemplazo funcional (misma API de pipeline).
 - **Runtime:** Transformers.js (`@huggingface/transformers`) → WASM por defecto; WebGPU si está disponible (más rápido).
 - **Inferencia:** se ejecuta en un **Web Worker**; entrada = imagen downscaled (máx 1024 px) + punto de clic (foreground); salida = máscara + score.
 - **Multimask:** pedir las 3 máscaras candidatas y mostrar la de mayor score; si el usuario reclica, refinar (segundo punto foreground/background).
-- **Carga:** lazy — solo cuando el usuario elige modo IA o hace su primer clic; UI muestra progreso de descarga (RF-11). ⚠️ **Primera carga total = modelo (~38–40 MB) + runtime WASM de onnxruntime (~10–30 MB) ≈ 55–70 MB**; ambos quedan cacheados por el navegador. El copy del toast comunica el total, no solo el peso del modelo.
+- **Carga:** lazy — solo cuando el usuario elige modo IA o hace su primer clic; UI muestra progreso de descarga (RF-11). ⚠️ **Primera carga total = modelo q8 (~101 MB: encoder 96.4 + decoder 4.7) + runtime WASM de onnxruntime (~10–30 MB) ≈ 105–120 MB**; ambos quedan cacheados por el navegador. El copy del toast comunica el total, no solo el peso del modelo.
 - **Soporte:** si WASM falla o es muy lento en el dispositivo → degradar automáticamente a varita (RF-13).
 
 ### 7.2 Ruta B — Magic Wand / Flood Fill (fallback, sin IA)
@@ -203,7 +203,7 @@ Para cada píxel (x,y) dentro de la máscara con alpha a (0..1):
 
 | Acción | Comportamiento |
 |---|---|
-| Clic en canvas (modo IA) | Segmenta con MobileSAM; muestra máscara con overlay de color |
+| Clic en canvas (modo IA) | Segmenta con SAM; muestra máscara con overlay de color |
 | Clic en canvas (modo varita) | Flood fill con tolerancia actual |
 | Clic + arrastrar (modo pincel) | Añade/quita máscara manualmente |
 | Rueda/pinch | Zoom (máx 400 %), pan con arrastre con espacio o dos dedos |
@@ -266,7 +266,7 @@ paintwall/
 │   │   │   └── feather.ts    # box blur × N sobre máscara
 │   │   └── segmentation/
 │   │       ├── segmenter.ts  # fachada: decide IA vs varita
-│   │       ├── worker.ts     # Web Worker MobileSAM (Transformers.js)
+│   │       ├── worker.ts     # Web Worker SAM (Transformers.js)
 │   │       └── magicWand.ts  # flood fill tolerante
 │   └── components/
 │       ├── DropZone.tsx
@@ -280,7 +280,7 @@ paintwall/
 
 | ADR | Decisión | Por qué |
 |---|---|---|
-| ADR-001 | Segmentación con **MobileSAM local** (Transformers.js) | Ultraligero (~40 MB), cero servidor, cero costo por foto, privacidad total |
+| ADR-001 | Segmentación con **SAM ViT-Base q8 local** (Transformers.js) | ~100 MB, cero servidor, cero costo por foto, privacidad total |
 | ADR-002 | **Magic Wand (flood fill)** como fallback | Garantiza UX en cualquier dispositivo sin depender de la descarga IA |
 | ADR-003 | Blending con **modos de mezcla + feathering** (hue/multiply/soft-light) | Preserva sombras/luminosidad → resultado fotorrealista |
 
@@ -306,7 +306,7 @@ paintwall/
 | F1 | DropZone + carga + canvas de visualización (zoom/pan) | F0 |
 | F2 | Varita mágica + slider tolerancia + máscara + overlay | F1 |
 | F3 | Blending (modos + opacidad + feather) + paleta/HEX + export PNG + toggle antes/después (RF-14) | F1–F2 |
-| F4 | MobileSAM en Worker + progreso descarga + fallback automático | F2–F3 |
+| F4 | SAM en Worker + progreso descarga + fallback automático | F2–F3 |
 | F5 | Pincel añadir/quitar, undo, pulido responsive/UX | F3–F4 |
 | F6 | Deploy GitHub Pages + verificación | F5 |
 
@@ -325,4 +325,4 @@ paintwall/
 | Modelo fp32 descargado por error (sin `dtype: 'q8'`) | ~150 MB en vez de ~40 MB | Pin `dtype: 'q8'` + `revision` en la pipeline (§7.1) |
 
 ---
-*Fin del SPEC (revisado 2026-08-11; correcciones: hue/color nativos, dtype q8 + pin, RFC 55–70 MB, límite export 4096 px, EXIF Safari, 8-conectado, feather proporcional, undo 10 pasos, RF-14 antes/después, iconos Lucide). Plan de implementación: `.hermes/plans/2026-08-11_201705-paintwall-f0-f6.md`.*
+*Fin del SPEC (revisado 2026-08-11; correcciones: hue/color nativos, dtype q8 + pin, RFC 55–70 MB, límite export 4096 px, EXIF Safari, 8-conectado, feather proporcional, undo 10 pasos, RF-14 antes/después, iconos Lucide, **modelo SAM ViT-Base q8** por repo mobile-sam gated en HF). Plan de implementación: `.hermes/plans/2026-08-11_201705-paintwall-f0-f6.md`.*
