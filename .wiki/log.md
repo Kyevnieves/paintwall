@@ -23,3 +23,14 @@
 - Aplicados al `SPEC.md` y `tech-stack.md`.
 - Entregado: plan de implementación detallado F0→F6 en `.hermes/plans/2026-08-11_201705-paintwall-f0-f6.md`.
 - Pendiente: ejecutar F0 (scaffold Vite + deps + build verde) → F6.
+
+## 2026-08-11 — F0 completado (scaffold)
+- **Stack instalado:** Vite 8.2 · React 19.2 · TS 6.0 · Tailwind 4.3 · shadcn v4 CLI (style `radix-nova`, preset `nova`, base `neutral`, iconos lucide) · zustand 5 · sonner 2 · vitest 4.1.
+- **Config:** alias `@` en tsconfig raíz Y app; `base: './'` (Pages/Vercel/Netlify sin retoques); fuente Inter (se retiró Geist del preset); tema claro por defecto con tokens oklch de shadcn; dark solo vía `.dark`.
+- **Pitfalls resueltos:**
+  - CLI shadcn v4: `-b` ahora es la librería (radix|base|aria), no el color; preset se elige con `-p nova|vega|maia|…`. Sin TTY no responde prompts → usar flags.
+  - Si falta `paths` en `tsconfig.json` raíz, el CLI crea un directorio literal `@/` en la raíz (bug real observado).
+  - El CLI no genera `src/lib/utils.ts` → creado a mano (cn con clsx+tailwind-merge).
+- **Métricas:** build 69.4 KB gzip JS (RNF-05 < 350 KB ✓); `npm test` verde (smoke cn); dev server HTTP 200 vía curl (ss -tlnp no fiable en PRoot).
+- **Commit:** `bb42cbb` ("feat: scaffold vite react-ts + tailwind v4 + shadcn + vitest (F0)").
+- Pendiente: F1 (DropZone + carga de imagen + CanvasStage zoom/pan).
