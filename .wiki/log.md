@@ -34,3 +34,21 @@
 - **Métricas:** build 69.4 KB gzip JS (RNF-05 < 350 KB ✓); `npm test` verde (smoke cn); dev server HTTP 200 vía curl (ss -tlnp no fiable en PRoot).
 - **Commit:** `bb42cbb` ("feat: scaffold vite react-ts + tailwind v4 + shadcn + vitest (F0)").
 - Pendiente: F1 (DropZone + carga de imagen + CanvasStage zoom/pan).
+
+## 2026-08-11 — F1–F5 completados (MVP funcional)
+- **Pipeline completo implementado:** carga (JPG/PNG ≤25 MB, EXIF local sin exifr), varita mágica (flood fill 8-conectado, muestra 3×3, tolerancia 0–100), feathering proporcional, blend nativo `globalCompositeOperation` (hue/color/multiply/soft-light/screen/overlay), pincel/borrador, undo 10 pasos (Ctrl/Cmd+Z), antes/después (RF-14), export PNG resolución original (≤4096 px).
+- **MobileSAM:** worker con Transformers.js (`Xenova/mobile-sam`, `dtype:'q8'` + revision pinneadas, ImageBitmap transferible), progreso de descarga, degradación IA→varita con timeout (RF-13). WASM onnxruntime ~23 MB lazy-load.
+- **Métricas:** 20 tests unitarios verdes; build 149 KB gzip JS (RNF-05 ✓); E2E Playwright 14/14 (desktop + móvil 390×844).
+- **Bugs cazados por el E2E (todos corregidos):**
+  1. **Coords float en floodFill** → índices float en TypedArray son no-op silenciosos → guard de visitados muerto → re-pushes infinitos y hang total del hilo (hubiera colgado la app en producción con cualquier clic). Fix: anclar a enteros dentro de `floodFill` + test de regresión.
+  2. **Undo de la primera pintada imposible**: el estado inicial `null` no se guardaba en el historial. Fix: `undoStack: (Mask | null)[]`.
+  3. **Ctrl+Z global no existía** (solo botón). Fix: listener en `CanvasStage`.
+  4. **a11y slider**: `aria-label` no se propagaba al thumb (role=slider) de radix. Fix en `ui/slider.tsx`.
+  5. Warning `willReadFrequently` en un `getImageData` → flag añadido.
+- **Commit:** `016ce1f` ("feat: MVP PaintWall completo — varita, pincel, MobileSAM worker, export (F1–F5)").
+
+## 2026-08-11 — F6 completado (deploy)
+- Repo público **Kyevnieves/paintwall** creado vía API REST (token PAT; sin gh CLI).
+- Workflow `.github/workflows/deploy.yml` (build → upload-pages-artifact → deploy-pages), Pages activado con `build_type: workflow`.
+- Commit `9e0c063` ("ci: workflow GitHub Pages (build dist + deploy)") + push a `main`.
+- Verificación: Actions `completed/success` + `https://kyevnieves.github.io/paintwall/` HTTP 200 con título correcto.
