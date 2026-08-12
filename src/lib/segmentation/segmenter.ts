@@ -9,6 +9,9 @@ import type { WorkerRequest, WorkerResponse } from './messages'
 let worker: Worker | null = null
 let modelState: ModelState = 'idle'
 let loadPromise: Promise<void> | null = null
+/** Primera inferencia tras cargar el modelo: incluye warm-up WASM/grafo ONNX
+ * (puede tardar 10–30 s en ARM o la 1ª vez); las siguientes van calientes. */
+let warmedUp = false
 
 const listeners = new Set<(s: ModelState) => void>()
 
@@ -50,6 +53,7 @@ export function loadModel(onProgress?: (p: number | null) => void): Promise<void
         onProgress?.(typeof p.progress === 'number' ? p.progress / 100 : null)
       } else if (r.type === 'ready') {
         w.removeEventListener('message', handler)
+        warmedUp = false // cada carga real reinicia el warm-up
         setState('ready')
         resolve()
       } else if (r.type === 'error') {
@@ -108,7 +112,10 @@ export async function requestAI(
   const bitmap = await createImageBitmap(c)
 
   const isCoarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
-  const timeoutMs = isCoarse ? 10_000 : 3_000
+  // RNF-04: <3 s desktop / <10 s móvil → timeout. La PRIMERA inferencia tras la
+  // carga recibe holgura (warm-up WASM + grafo ONNX puede tardar 30–120 s en
+  // ARM/1ª vez): 120 s con overlay de espera visible.
+  const timeoutMs = warmedUp ? (isCoarse ? 10_000 : 3_000) : 120_000
 
   const w = ensureWorker()
   const id = Date.now()
@@ -120,6 +127,7 @@ export async function requestAI(
       if (r.type === 'result') {
         clearTimeout(timer)
         w.removeEventListener('message', handler)
+        warmedUp = true // la próxima inferencia usa el timeout RNF-04
         resolve({
           mask: scaleMaskToWork(r.payload, workCanvas.width, workCanvas.height),
           score: r.payload.score,
