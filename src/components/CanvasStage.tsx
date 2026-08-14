@@ -32,6 +32,7 @@ export default function CanvasStage() {
   const resultRef = useRef<HTMLCanvasElement | null>(null)
 
   const workCanvas = usePaintStore((s) => s.workCanvas)
+  const baseWorkCanvas = usePaintStore((s) => s.baseWorkCanvas)
   const feathered = usePaintStore((s) => s.feathered)
   const color = usePaintStore((s) => s.color)
   const blendMode = usePaintStore((s) => s.blendMode)
@@ -111,9 +112,9 @@ export default function CanvasStage() {
     if (!work) return
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'high'
-    const src = showBefore ? work : (resultRef.current ?? work)
+    const src = showBefore ? (baseWorkCanvas ?? work) : (resultRef.current ?? work)
     if (src) ctx.drawImage(src, view.x, view.y, work.width * view.scale, work.height * view.scale)
-  }, [size, view, resultVersion, showBefore, dpr])
+  }, [size, view, resultVersion, showBefore, dpr, baseWorkCanvas])
 
   // sync estado del modelo → store
   useEffect(() => subscribeModelState((s) => usePaintStore.setState({ modelState: s })), [])

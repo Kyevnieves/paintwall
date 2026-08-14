@@ -1,6 +1,11 @@
 /**
  * Exportación — SPEC §10: PNG a resolución original, límite de seguridad 4096 px
  * (OOM móvil, §16), composición vía applyPaint.
+ *
+ * Estados soportados:
+ *  - Sin pintar: original + máscara featherizada + color (blend en caliente).
+ *  - Pintado (commit): paintedNative ya trae el estado horneado; si además hay
+ *    una selección nueva (feathered), se compone encima para el preview final.
  */
 import { applyPaint } from '@/lib/blending/applyPaint'
 import type { BlendMode, FeatheredMask } from '@/types'
@@ -18,23 +23,28 @@ export function computeExportSize(
 }
 
 export interface ExportOptions {
-  original: ImageBitmap
-  feathered: FeatheredMask // resolución de trabajo (se upscale en applyPaint)
-  color: string
-  mode: BlendMode
-  opacity: number
+  /** Base del estado actual: paintedNative (horneado) o el original sin pintar. */
+  base: CanvasImageSource & { width: number; height: number }
+  /** Máscara de una selección nueva (opcional: solo si hay blend pendiente). */
+  feathered?: FeatheredMask
+  color?: string
+  mode?: BlendMode
+  opacity?: number
 }
 
 export async function exportPng(
   opts: ExportOptions,
 ): Promise<{ blob: Blob; downscaled: boolean }> {
-  const { w, h, downscaled } = computeExportSize(opts.original.width, opts.original.height)
+  const { w, h, downscaled } = computeExportSize(opts.base.width, opts.base.height)
   const base = document.createElement('canvas')
   base.width = w
   base.height = h
-  base.getContext('2d')!.drawImage(opts.original, 0, 0, w, h)
+  base.getContext('2d')!.drawImage(opts.base, 0, 0, w, h)
 
-  const result = applyPaint(base, w, h, opts.feathered, opts.color, opts.mode, opts.opacity)
+  let result = base
+  if (opts.feathered) {
+    result = applyPaint(base, w, h, opts.feathered, opts.color!, opts.mode!, opts.opacity!)
+  }
 
   try {
     const blob = await new Promise<Blob | null>((resolve) =>
@@ -51,8 +61,11 @@ export async function exportPng(
       const base2 = document.createElement('canvas')
       base2.width = w2
       base2.height = h2
-      base2.getContext('2d')!.drawImage(opts.original, 0, 0, w2, h2)
-      const result2 = applyPaint(base2, w2, h2, opts.feathered, opts.color, opts.mode, opts.opacity)
+      base2.getContext('2d')!.drawImage(opts.base, 0, 0, w2, h2)
+      let result2 = base2
+      if (opts.feathered) {
+        result2 = applyPaint(base2, w2, h2, opts.feathered, opts.color!, opts.mode!, opts.opacity!)
+      }
       const blob = await new Promise<Blob | null>((resolve) => result2.toBlob(resolve, 'image/png'))
       if (!blob) throw err
       return { blob, downscaled: true }

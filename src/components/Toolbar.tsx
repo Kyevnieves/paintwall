@@ -17,7 +17,7 @@ export default function Toolbar() {
   const setTool = usePaintStore((s) => s.setTool)
   const tolerance = usePaintStore((s) => s.tolerance)
   const setTolerance = usePaintStore((s) => s.setTolerance)
-  const canUndo = usePaintStore((s) => s.undoStack.length > 0)
+  const canUndo = usePaintStore((s) => s.undoStack.length > 0 || s.commitUndoStack.length > 0)
   const undo = usePaintStore((s) => s.undo)
   const showBefore = usePaintStore((s) => s.showBefore)
   const setShowBefore = usePaintStore((s) => s.setShowBefore)

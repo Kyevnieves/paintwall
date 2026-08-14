@@ -3,12 +3,25 @@
  * hue/color/multiply/soft-light/screen/overlay son operadores nativos de Canvas
  * (la misma lista de Photoshop/CSS): no hay bucle JS por píxel.
  *
+ * Colores neutros (blanco/negro/grises): los modos hue y color no transfieren
+ * nada (no tienen tono) → se pinta con source-over (cubierta literal).
+ *
  * Secuencia:
  *  1. capa = color × opacidad (fill)
  *  2. destination-in con la máscara featherizada como alpha (recorte suave)
  *  3. dibujar la capa sobre la base con gCO = modo de mezcla
  */
 import type { BlendMode, FeatheredMask } from '@/types'
+import { isAchromatic } from '@/lib/color'
+
+/**
+ * Modo de composición efectivo: los colores acromáticos fuerzan source-over
+ * (pintar blanco/negro/gris de forma literal), el resto usa el modo elegido.
+ * Exportada para test unitario (pura, sin DOM).
+ */
+export function resolveCompositeMode(color: string, mode: BlendMode): 'source-over' | BlendMode {
+  return isAchromatic(color) ? 'source-over' : mode
+}
 
 /** FeatheredMask (alpha 0..255) → canvas RGBA utilizable como capa de recorte. */
 export function featheredToCanvas(f: FeatheredMask): HTMLCanvasElement {
@@ -57,7 +70,7 @@ export function applyPaint(
   out.height = baseH
   const octx = out.getContext('2d')!
   octx.drawImage(base, 0, 0, baseW, baseH)
-  octx.globalCompositeOperation = mode
+  octx.globalCompositeOperation = resolveCompositeMode(color, mode)
   octx.drawImage(layer, 0, 0)
   return out
 }

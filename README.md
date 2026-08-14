@@ -16,10 +16,10 @@ Pages). Privacidad total: la foto nunca sale del dispositivo.
 | **Pincel / Borrador** | Trazos en vivo sobre la máscara, con feathering suave en los bordes. |
 | **IA (SAM)** | Segmentación de un punto → pared completa con un clic. El modelo corre **en tu dispositivo** (Transformers.js + WebAssembly, ~100 MB, una sola descarga). Si la descarga falla o la inferencia excede el tiempo límite (3 s escritorio / 10 s móvil), degrada automáticamente a varita mágica con aviso. |
 | **Modos de mezcla** | hue, color, multiply, soft-light, screen, overlay — nativos del navegador (los mismos de Photoshop). |
-| **Paleta + HEX** | 12 tonos precargados o color libre por código. |
+| **Color por HEX** | Color libre por código hexadecimal (#RRGGBB) con botón **Pintar** que aplica a la selección. Blanco/negro/grises se pintan de forma directa (los modos hue/color no transfieren tono). |
 | **Antes / Después** | Mantené pulsado el ojo para ver la foto original. |
-| **Undo** | 10 pasos (botón o Ctrl/Cmd+Z). |
-| **Exportar** | PNG a la resolución original de la foto (máx. 4096 px por lado). |
+| **Undo** | Máscara hasta 10 pasos + commits de pintura hasta 3 (botón o Ctrl/Cmd+Z). |
+| **Exportar** | PNG a la resolución original de la foto (máx. 4096 px por lado), incluye todo lo pintado. |
 
 ## Stack
 
@@ -60,14 +60,16 @@ usa (solo lectura, se cachea en el navegador).
 
 ## Checklist rápido de entrega (DoD)
 
-- [ ] `npm test` → 20 tests en verde
+- [ ] `npm test` → todos los tests en verde
 - [ ] `npm run build` → bundle JS **< 350 KB gzip** (actual ~149 KB)
 - [ ] Varita: clic en una pared la selecciona sin tocar cielo/piso (tolerancia baja)
 - [ ] Pincel/borrador pintan/restauran sobre la máscara
 - [ ] IA: un clic segmenta la pared (o degrada a varita con aviso si no hay red)
-- [ ] Undo restaura hasta 10 pasos, incluida la primera pintada
+- [ ] HEX + Pintar: el color se hornea en la selección y el botón se deshabilita sin selección
+- [ ] Blanco/negro/gris pintan visible (modos hue/color no transfieren tono)
+- [ ] Undo restaura máscara (10 pasos) y commits de pintura (3 pasos), incluida la primera pintada
+- [ ] Exportar PNG = resolución original, con todo lo pintado acumulado
 - [ ] Antes/después: mantener pulsado muestra el original
-- [ ] Exportar PNG = resolución original de la foto
 - [ ] Móvil (390 px): sin overflow horizontal, todo operativo
 - [ ] Sin errores en consola JS durante el flujo completo
 
@@ -95,6 +97,9 @@ máscara Uint8Array → featherMask (blur box separable, ~0.8 % del lado)
    │
    ▼
 applyPaint: capa de color + globalCompositeOperation (hue/color/multiply/…)
+   │        neutros (blanco/negro/gris) → source-over
+   ▼
+botón Pintar → hornea en workCanvas + paintedNative (nativo, para export)
    │
    ▼
 Export PNG resolución original (≤4096 px)

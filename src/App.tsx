@@ -15,6 +15,7 @@ export default function App() {
   const reset = usePaintStore((s) => s.reset)
   const undo = usePaintStore((s) => s.undo)
   const hasMask = usePaintStore((s) => s.mask !== null)
+  const hasPainted = usePaintStore((s) => s.paintedNative !== null)
   const modelState = usePaintStore((s) => s.modelState)
 
   // Ctrl/Cmd+Z → deshacer (RF-07)
@@ -31,14 +32,14 @@ export default function App() {
 
   const handleDownload = async () => {
     const st = usePaintStore.getState()
-    if (!st.original || !st.feathered) {
-      toast.error('Primero segmentá la pared')
+    if (!st.original || (!st.feathered && !st.paintedNative)) {
+      toast.error('Primero pintá la pared')
       return
     }
     try {
       const { blob, downscaled } = await exportPng({
-        original: st.original,
-        feathered: st.feathered,
+        base: st.paintedNative ?? st.original,
+        feathered: st.feathered ?? undefined,
         color: st.color,
         mode: st.blendMode,
         opacity: st.opacity,
@@ -99,7 +100,7 @@ export default function App() {
               type="button"
               size="lg"
               className="w-full"
-              disabled={!hasMask || !hasImage}
+              disabled={!hasMask && !hasPainted}
               onClick={() => void handleDownload()}
             >
               <Download className="size-4" aria-hidden />
