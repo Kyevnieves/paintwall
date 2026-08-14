@@ -13,7 +13,7 @@ Pages). Privacidad total: la foto nunca sale del dispositivo.
 | Función | Detalle |
 |---|---|
 | **Varita mágica** | Selecciona una región por color (flood fill 8-conectado, tolerancia 0–100, muestra promedio 3×3). |
-| **Pincel / Borrador** | Trazos en vivo sobre la máscara, con feathering suave en los bordes. |
+| **Pincel / Borrador** | Trazos en vivo sobre la máscara, con **estela azul** que muestra la zona pintada/borrada y **grosor ajustable** (4–80 px). El anillo del cursor muestra el tamaño real. |
 | **IA (SAM)** | Segmentación de un punto → pared completa con un clic. El modelo corre **en tu dispositivo** (Transformers.js + WebAssembly, ~100 MB, una sola descarga). Si la descarga falla o la inferencia excede el tiempo límite (3 s escritorio / 10 s móvil), degrada automáticamente a varita mágica con aviso. |
 | **Modos de mezcla** | hue, color, multiply, soft-light, screen, overlay — nativos del navegador (los mismos de Photoshop). |
 | **Color por HEX** | Color libre por código hexadecimal (#RRGGBB) con botón **Pintar** que aplica a la selección. Blanco/negro/grises se pintan de forma directa (los modos hue/color no transfieren tono). |
@@ -63,7 +63,8 @@ usa (solo lectura, se cachea en el navegador).
 - [ ] `npm test` → todos los tests en verde
 - [ ] `npm run build` → bundle JS **< 350 KB gzip** (actual ~149 KB)
 - [ ] Varita: clic en una pared la selecciona sin tocar cielo/piso (tolerancia baja)
-- [ ] Pincel/borrador pintan/restauran sobre la máscara
+- [ ] Pincel/borrador pintan/restauran sobre la máscara, con estela azul en vivo y anillo de grosor
+- [ ] Grosor del pincel: slider 4–80 px cambia el trazo y el anillo
 - [ ] IA: un clic segmenta la pared (o degrada a varita con aviso si no hay red)
 - [ ] HEX + Pintar: el color se hornea en la selección y el botón se deshabilita sin selección
 - [ ] Blanco/negro/gris pintan visible (modos hue/color no transfieren tono)

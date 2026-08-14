@@ -10,6 +10,7 @@ import { usePaintStore } from '@/stores/usePaintStore'
 import { applyPaint } from '@/lib/blending/applyPaint'
 import { loadModel, segmentWall, subscribeModelState } from '@/lib/segmentation/segmenter'
 import { floodFill } from '@/lib/segmentation/magicWand'
+import type { Mask } from '@/types'
 import type { Point, View } from './canvasTypes'
 
 interface PointerInfo {
@@ -25,6 +26,10 @@ type Gesture =
 export default function CanvasStage() {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const overlayRef = useRef<HTMLCanvasElement>(null) // estela de la máscara (pincel/borrador)
+  const cursorRef = useRef<HTMLDivElement>(null) // anillo del cursor con el grosor real
+  const tempMaskRef = useRef<HTMLCanvasElement | null>(null) // tint reutilizable
+  const overlayRafRef = useRef(0) // coalesce rebuilds (zoom/tool/mask)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
   const [resultVersion, setResultVersion] = useState(0)
@@ -34,6 +39,7 @@ export default function CanvasStage() {
   const workCanvas = usePaintStore((s) => s.workCanvas)
   const baseWorkCanvas = usePaintStore((s) => s.baseWorkCanvas)
   const feathered = usePaintStore((s) => s.feathered)
+  const tool = usePaintStore((s) => s.tool)
   const color = usePaintStore((s) => s.color)
   const blendMode = usePaintStore((s) => s.blendMode)
   const opacity = usePaintStore((s) => s.opacity)
@@ -98,7 +104,61 @@ export default function CanvasStage() {
     if (!canvas) return
     canvas.width = Math.max(1, Math.round(size.w * dpr))
     canvas.height = Math.max(1, Math.round(size.h * dpr))
+    if (overlayRef.current) {
+      overlayRef.current.width = Math.max(1, Math.round(size.w * dpr))
+      overlayRef.current.height = Math.max(1, Math.round(size.h * dpr))
+    }
   }, [size, dpr])
+
+  /** Canvas RGBA con el tint de selección (azul 32 %) a resolución de trabajo. */
+  const buildTintCanvas = useCallback((mask: Mask): HTMLCanvasElement => {
+    let t = tempMaskRef.current
+    if (!t || t.width !== mask.width || t.height !== mask.height) {
+      t = document.createElement('canvas')
+      t.width = mask.width
+      t.height = mask.height
+      tempMaskRef.current = t
+    }
+    const ctx = t.getContext('2d')!
+    const rgba = new Uint8ClampedArray(mask.width * mask.height * 4)
+    const data = mask.data
+    for (let i = 0; i < data.length; i++) {
+      const j = i * 4
+      rgba[j] = 59
+      rgba[j + 1] = 130
+      rgba[j + 2] = 246
+      rgba[j + 3] = data[i] ? 82 : 0
+    }
+    ctx.putImageData(new ImageData(rgba, mask.width, mask.height), 0, 0)
+    return t
+  }, [])
+
+  /**
+   * Estela: pinta la máscara actual como tinte sobre el overlay (con la vista).
+   * Visible solo con pincel/borrador; coalescida con rAF (zoom/tool/mask cambian
+   * en ráfagas y el trazo en vivo dibuja sus propios círculos por pointermove).
+   */
+  const rebuildOverlay = useCallback(() => {
+    if (overlayRafRef.current) return
+    overlayRafRef.current = requestAnimationFrame(() => {
+      overlayRafRef.current = 0
+      const ov = overlayRef.current
+      if (!ov) return
+      const ctx = ov.getContext('2d')
+      if (!ctx) return
+      const st = usePaintStore.getState()
+      const mask = st.mask
+      const work = st.workCanvas
+      const show = (st.tool === 'brush' || st.tool === 'eraser') && mask && work
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, size.w, size.h)
+      if (!show) return
+      const tint = buildTintCanvas(mask)
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(tint, view.x, view.y, work.width * view.scale, work.height * view.scale)
+    })
+  }, [buildTintCanvas, view, size, dpr])
 
   // dibujo
   useEffect(() => {
@@ -118,6 +178,21 @@ export default function CanvasStage() {
 
   // sync estado del modelo → store
   useEffect(() => subscribeModelState((s) => usePaintStore.setState({ modelState: s })), [])
+
+  // estela: rebuild en cambios discretos (máscara/feathered, tool, imagen, vista).
+  // Durante el trazo la máscara cambia por frame pero feathered NO (perf fix):
+  // este efecto no se dispara por frame → sin re-renders por pixel.
+  useEffect(() => {
+    if (strokeRef.current.buf) return // trazo activo: los círculos en vivo lo manejan
+    rebuildOverlay()
+  }, [feathered, tool, workCanvas, view, size, rebuildOverlay])
+
+  // ocultar el anillo al salir de pincel/borrador
+  useEffect(() => {
+    if (cursorRef.current && tool !== 'brush' && tool !== 'eraser') {
+      cursorRef.current.style.display = 'none'
+    }
+  }, [tool])
 
   // space para pan + atajo undo (Ctrl/Cmd+Z) + cleanup
   useEffect(() => {
@@ -179,7 +254,9 @@ export default function CanvasStage() {
     [view],
   )
 
-  /** Trazo de pincel sobre el buffer de la máscara (interpolado), aplicado con rAF. */
+  /** Trazo de pincel sobre el buffer de la máscara (interpolado), aplicado con rAF.
+   *  También dibuja la estela en vivo: círculos del trazo sobre el overlay en las
+   *  mismas coordenadas que la máscara (transform = vista). */
   const paintSegment = useCallback(
     (a: Point, b: Point, erase: boolean) => {
       const st = usePaintStore.getState()
@@ -187,7 +264,7 @@ export default function CanvasStage() {
       const w = st.workCanvas.width
       const h = st.workCanvas.height
       const buf = strokeRef.current.buf
-      const r = Math.max(2, Math.min(24 / view.scale, Math.min(w, h) / 3))
+      const r = Math.max(1, Math.min(st.brushSize / view.scale, Math.min(w, h) / 3))
       const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, r / 2)))
       for (let i = 0; i <= steps; i++) {
         const t = i / steps
@@ -207,6 +284,23 @@ export default function CanvasStage() {
           }
         }
       }
+      // estela en vivo: mismos círculos, mismo transform que la vista
+      const ov = overlayRef.current
+      if (ov) {
+        const octx = ov.getContext('2d')
+        if (octx) {
+          octx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.x, dpr * view.y)
+          octx.fillStyle = 'rgba(59, 130, 246, 0.32)'
+          if (erase) octx.globalCompositeOperation = 'destination-out'
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps
+            octx.beginPath()
+            octx.arc(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, r, 0, Math.PI * 2)
+            octx.fill()
+          }
+          if (erase) octx.globalCompositeOperation = 'source-over'
+        }
+      }
       if (!rafRef.current) {
         rafRef.current = requestAnimationFrame(() => {
           rafRef.current = 0
@@ -220,7 +314,7 @@ export default function CanvasStage() {
         })
       }
     },
-    [view],
+    [view, dpr],
   )
 
   /** Clic en modo IA/varita → segmentar (SPEC §7). */
@@ -363,6 +457,28 @@ export default function CanvasStage() {
       setView((v) => ({ ...v, x: g.startView!.x + dx, y: g.startView!.y + dy }))
       return
     }
+    // anillo del cursor (pincel/borrador): tamaño = grosor real en pantalla
+    const ring = cursorRef.current
+    if (ring) {
+      const stNow = usePaintStore.getState()
+      const ringTool = stNow.tool === 'brush' || stNow.tool === 'eraser'
+      if (ringTool && !spaceRef.current) {
+        const rect = canvasRef.current?.getBoundingClientRect()
+        if (rect) {
+          const bs = stNow.brushSize
+          const isEr = stNow.tool === 'eraser'
+          ring.style.display = 'block'
+          ring.style.width = `${bs}px`
+          ring.style.height = `${bs}px`
+          ring.style.left = `${e.clientX - rect.left - bs / 2}px`
+          ring.style.top = `${e.clientY - rect.top - bs / 2}px`
+          ring.style.borderColor = isEr ? '#f43f5e' : '#3b82f6'
+          ring.style.backgroundColor = isEr ? 'rgba(244, 63, 94, 0.12)' : 'rgba(59, 130, 246, 0.12)'
+        }
+      } else {
+        ring.style.display = 'none'
+      }
+    }
     const img = toImagePoint(e.clientX, e.clientY)
     if (!img) return
     if (strokeRef.current.buf && strokeRef.current.last) {
@@ -394,6 +510,7 @@ export default function CanvasStage() {
       strokeRef.current = { buf: null, last: null }
       if (st.workCanvas) {
         st.applyMask({ width: st.workCanvas.width, height: st.workCanvas.height, data: buf }, true)
+        rebuildOverlay() // sincroniza la estela con la máscara final (coalescido con el efecto)
       }
       return
     }
@@ -421,8 +538,25 @@ export default function CanvasStage() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onPointerLeave={() => {
+          if (cursorRef.current) cursorRef.current.style.display = 'none'
+        }}
         onContextMenu={(e) => e.preventDefault()}
         aria-label="Lienzo con la foto. Clic para segmentar la pared, rueda o pellizco para zoom, espacio + arrastre para mover."
+      />
+      {/* estela de la máscara (pincel/borrador) */}
+      <canvas
+        ref={overlayRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-10 h-full w-full"
+      />
+      {/* anillo del cursor con el grosor real */}
+      <div
+        id="pw-cursor-ring"
+        ref={cursorRef}
+        aria-hidden
+        className="pointer-events-none absolute z-10 rounded-full border-2"
+        style={{ display: 'none' }}
       />
       {busy && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">

@@ -36,6 +36,7 @@ export interface PaintState {
   blendMode: BlendMode
   opacity: number // 0..1
   tolerance: number // 0..100
+  brushSize: number // 4..80 px en pantalla (pincel/borrador)
   tool: Tool
   // UI
   showBefore: boolean // toggle antes/después (RF-14)
@@ -49,6 +50,7 @@ export interface PaintState {
   setBlendMode: (m: BlendMode) => void
   setOpacity: (o: number) => void
   setTolerance: (t: number) => void
+  setBrushSize: (n: number) => void
   setTool: (t: Tool) => void
   setMask: (m: Mask) => void
   applyMask: (m: Mask, record: boolean) => void
@@ -73,6 +75,7 @@ export const usePaintStore = create<PaintState>()((set, get) => ({
   blendMode: 'hue',
   opacity: 1,
   tolerance: 30,
+  brushSize: 24,
   tool: 'wand',
   showBefore: false,
   modelState: 'idle',
@@ -123,6 +126,7 @@ export const usePaintStore = create<PaintState>()((set, get) => ({
   setBlendMode: (m) => set({ blendMode: m }),
   setOpacity: (o) => set({ opacity: o }),
   setTolerance: (t) => set({ tolerance: t }),
+  setBrushSize: (n) => set({ brushSize: Math.max(4, Math.min(80, Math.round(n))) }),
   setTool: (t) => set({ tool: t }),
   setShowBefore: (v) => set({ showBefore: v }),
   setModelState: (s) => set({ modelState: s }),

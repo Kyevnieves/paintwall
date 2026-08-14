@@ -17,6 +17,8 @@ export default function Toolbar() {
   const setTool = usePaintStore((s) => s.setTool)
   const tolerance = usePaintStore((s) => s.tolerance)
   const setTolerance = usePaintStore((s) => s.setTolerance)
+  const brushSize = usePaintStore((s) => s.brushSize)
+  const setBrushSize = usePaintStore((s) => s.setBrushSize)
   const canUndo = usePaintStore((s) => s.undoStack.length > 0 || s.commitUndoStack.length > 0)
   const undo = usePaintStore((s) => s.undo)
   const showBefore = usePaintStore((s) => s.showBefore)
@@ -96,6 +98,26 @@ export default function Toolbar() {
             value={[tolerance]}
             onValueChange={([v]) => setTolerance(v ?? 0)}
             aria-label="Tolerancia de la varita mágica"
+          />
+        </div>
+      )}
+
+      {(tool === 'brush' || tool === 'eraser') && (
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <label htmlFor="pw-brush-size" className="text-xs text-neutral-500">
+              Grosor del pincel
+            </label>
+            <span className="text-xs tabular-nums text-neutral-700">{brushSize} px</span>
+          </div>
+          <Slider
+            id="pw-brush-size"
+            min={4}
+            max={80}
+            step={1}
+            value={[brushSize]}
+            onValueChange={([v]) => setBrushSize(v ?? 24)}
+            aria-label="Grosor del pincel"
           />
         </div>
       )}
